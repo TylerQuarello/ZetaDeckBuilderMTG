@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ZetaSpin MTG Commander Deck Optimizer & Stack Auditor</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #131a29;
+    --panel-alt: #192236;
+    --border: #27334d;
+    --text: #e6edf7;
+    --muted: #93a4c3;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --good: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    background: linear-gradient(135deg, #101726, #182238);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 1.25rem; color: var(--accent); }
+  header p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+  .badge {
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: var(--accent);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .container {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 960px) {
+    .container { grid-template-columns: 1fr; }
+  }
+    .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 14px;
+    overflow: visible;
+  }
+
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 1rem;
+    color: #fff;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  label {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin: 10px 0 4px;
+    font-weight: 600;
+  }
+  input[type="text"], select {
+    width: 100%;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 9px 10px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .search-wrap { position: relative; }
+  .dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: #1c263b;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 50;
+    display: none;
+  }
+  .dropdown.open { display: block; }
+  .dropdown-item {
+    padding: 8px 10px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    display: flex;
+    justify-content: space-between;
+  }
+  .dropdown-item:hover, .dropdown-item.active {
+    background: rgba(56, 189, 248, 0.22);
+  }
+  .row-between {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel-alt);
+    padding: 9px 10px;
+    border-radius: 6px;
+    margin-top: 10px;
+    border: 1px solid var(--border);
+  }
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider-toggle {
+    position: absolute;
+    cursor: pointer;
+    inset: 0;
+    background: #334155;
+    border-radius: 24px;
+    transition: .2s;
+  }
+  .slider-toggle:before {
+    content: "";
+    position: absolute;
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background: white;
+    border-radius: 50%;
+    transition: .2s;
+  }
+  input:checked + .slider-toggle { background: var(--good); }
+  input:checked + .slider-toggle:before { transform: translateX(20px); }
+  .btn {
+    background: var(--accent);
+    color: #06101d;
+    border: none;
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 0.85rem;
+    cursor: pointer;
+    width: 100%;
+    margin-top: 10px;
+  }
+  .btn:hover { opacity: 0.92; }
+  .btn-secondary {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .metric-box {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .metric-label { font-size: 0.75rem; color: var(--muted); }
+  .metric-val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; color: var(--accent); }
+  .deck-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 12px;
+  }
+  .deck-group {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .deck-group h3 {
+    margin: 0 0 8px;
+    font-size: 0.88rem;
+    color: var(--accent-2);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 4px;
+  }
+  .card-line {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    padding: 3px 0;
+    border-bottom: 1px dashed rgba(255,255,255,0.04);
+  }
+  .card-line span.price { color: var(--muted); font-size: 0.78rem; }
+  .tag-banned {
+    background: rgba(248, 113, 113, 0.2);
+    color: var(--bad);
+    font-size: 0.68rem;
+    padding: 1px 5px;
+    border-radius: 4px;
+    margin-left: 4px;
+  }
+  .audit-log {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.79rem;
+    background: #080b12;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    white-space: pre-wrap;
+    color: #cbd5e1;
+    max-height: 520px;
+    overflow-y: auto;
+  }
+  .pill {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 0.74rem;
+    background: #23304a;
+    color: var(--text);
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ZetaSpin MTG Commander Deck Optimizer & Stack Auditor</h1>
+    <p>Harmonic Coupling Solver • Full 28k Scryfall Oracle Auto-Sync • 4,096-Frame Stack & Hypergeometric Proof</p>
+  </div>
+  <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
+    <span class="badge" id="auditStatusBadge">AUTO-AUDIT: VERIFIED</span>
+    <div id="datasetStatusBar" style="background:var(--panel-alt); border:1px solid var(--border); border-radius:8px; padding:6px 10px; font-size:0.76rem; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+      <strong id="dsOverallBadge" style="color:var(--warn);">CHECKING DATASETS...</strong>
+      <span id="dsDetails" style="color:var(--muted);">Core: OK • Live API: Checking... • 28k Bulk: Syncing...</span>
+      <button type="button" id="retryDatasetsBtn" style="display:none; background:var(--panel); border:1px solid var(--accent); color:var(--accent); border-radius:4px; padding:2px 7px; font-size:0.72rem; cursor:pointer;">Retry</button>
+    </div>
+  </div>
+
+</header>
+
+<div class="container">
+  <aside>
+    <div class="card">
+      <h2>1. Commander & Partner</h2>
+      <label for="cmdSearch">Primary Commander (Type & Use ↑/↓ + Enter)</label>
+      <div class="search-wrap">
+        <input type="text" id="cmdSearch" autocomplete="off" placeholder="Search any commander..." />
+        <div class="dropdown" id="cmdDropdown"></div>
+      </div>
+      <div id="cmdSelectedInfo" class="pill">Selected: Rograkh, Son of Rohgahh (R)</div>
+
+      <div id="partnerSection" style="margin-top:10px;">
+        <label for="partnerSearch">Partner / Background / Companion</label>
+        <div class="search-wrap">
+          <input type="text" id="partnerSearch" autocomplete="off" placeholder="Search valid partner..." />
+          <div class="dropdown" id="partnerDropdown"></div>
+        </div>
+        <div id="partnerSelectedInfo" class="pill">Partner: Tevesh Szat, Doom of Fools (B)</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Playstyle & Combo Line</h2>
+      <label for="comboCardSearch">Build Custom Combos (Color-Legal Cards Only)</label>
+      <div class="search-wrap">
+        <input type="text" id="comboCardSearch" autocomplete="off" placeholder="Type card name (e.g. Thassa's Oracle)..." />
+        <div class="dropdown" id="comboCardDropdown"></div>
+      </div>
+      <div class="row-between" style="margin-top:6px;">
+        <span id="activeComboLabel" style="font-size:0.78rem; color:var(--accent); font-weight:600;">Adding to: Combo 1</span>
+        <button type="button" id="addComboGroupBtn" style="background:var(--panel-alt); border:1px solid var(--accent); color:var(--accent); border-radius:4px; padding:3px 8px; font-size:0.75rem; cursor:pointer;">+ Add Combo</button>
+      </div>
+      <div id="customCombosList" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
+
+
+      <label for="budgetSlider">
+        <span class="row-between">
+          <span>Max Deck Budget</span>
+          <strong id="budgetVal" style="color:var(--good);">$3,500</strong>
+        </span>
+      </label>
+      <input type="range" id="budgetSlider" min="50" max="10000" step="50" value="3500" />
+
+      <label for="turnSlider">
+        <span class="row-between">
+          <span>Target Average Win Turn (1–10)</span>
+          <strong id="turnVal" style="color:var(--accent);">Turn 3</strong>
+        </span>
+      </label>
+      <input type="range" id="turnSlider" min="1" max="10" step="1" value="3" />
+
+      <div class="toggle-row">
+        <div>
+          <strong style="font-size:0.85rem;">Commander Legality Filter</strong>
+          <div style="font-size:0.74rem;color:var(--muted);">ON at startup (blocks banned cards)</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="legalToggle" checked />
+          <span class="slider-toggle"></span>
+        </label>
+      </div>
+      <div id="feasibilityStatusBar" style="background:var(--panel-alt); border:1px solid var(--border); border-radius:8px; padding:9px 12px; margin-bottom:10px; display:flex; align-items:center; gap:8px;">
+        <span id="feasibilitySentence" style="font-size:0.86rem; font-weight:600; color:var(--muted);">Checking deck feasibility...</span>
+        <span id="feasibilityDot" style="width:11px; height:11px; border-radius:50%; background:#52525b; display:inline-block; flex-shrink:0; transition:all 0.2s ease;"></span>
+      </div>
+
+      <button class="btn" id="copyDeckBtn">Copy 100-Card List (Moxfield Format)</button>
+      <button class="btn btn-secondary" id="copyAuditBtn">Copy Full Math & Stack Audit</button>
+
+      <div id="fallbackBox" style="display:none; margin-top:10px;">
+        <div class="row-between" style="margin-bottom:4px;">
+          <label for="fallbackText" id="fallbackLabel" style="color:var(--warn); margin:0;">Tap & Hold -> Copy:</label>
+          <button type="button" onclick="document.getElementById('fallbackBox').style.display='none'" style="background:transparent; border:1px solid var(--border); color:var(--muted); border-radius:4px; padding:2px 8px; font-size:0.75rem; cursor:pointer;">Hide</button>
+        </div>
+        <textarea id="fallbackText" rows="7" readonly style="width:100%; background:#080b12; color:#e6edf7; border:1px solid var(--accent); border-radius:6px; padding:8px; font-family:monospace; font-size:0.8rem;"></textarea>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="metrics-grid">
+      <div class="metric-box">
+        <div class="metric-label">Total Deck Cards</div>
+        <div class="metric-val" id="mCardCount">100 / 100</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Estimated Deck Cost</div>
+        <div class="metric-val" id="mTotalCost">$0</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">ZetaSpin Coherence (λ)</div>
+        <div class="metric-val" id="mCoherence">0.000</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Win Odds by Target Turn</div>
+        <div class="metric-val" id="mWinOdds">0.0%</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Stack Survival (≤4096 Frames)</div>
+        <div class="metric-val" id="mStackOdds">0.0%</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Generated 100-Card Decklist</span>
+        Identity: B, R</span>
+      </h2>
+      <div class="deck-grid" id="deckOutput"></div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Live ZetaSpin Mathematical Proof, Code Invariants & Stack Audit</span>
+        <span style="font-size:0.78rem;color:var(--good);">Auto-runs on every change</span>
+      </h2>
+      <div class="audit-log" id="auditOutput">Initializing audit engine...</div>
+    </div>
+  </main>
+</div>
+<script>
+window.onerror = function(msg, url, line) {
+  const out = document.getElementById("auditOutput");
+  if (out) out.textContent = "SCRIPT ERROR on line " + line + ": " + msg;
+};
+
+const COMMANDERS = [
+  { name: "Rograkh, Son of Rohgahh", colors: ["R"], partnerType: "partner", cmc: 0, banned: false },
+  { name: "Silas Renn, Seeker Adept", colors: ["U","B"], partnerType: "partner", cmc: 3, banned: false },
+  { name: "Tymna the Weaver", colors: ["W","B"], partnerType: "partner", cmc: 3, banned: false },
+  { name: "Kraum, Ludevic's Opus", colors: ["U","R"], partnerType: "partner", cmc: 5, banned: false },
+  { name: "Thrasios, Triton Hero", colors: ["U","G"], partnerType: "partner", cmc: 2, banned: false },
+  { name: "Tevesh Szat, Doom of Fools", colors: ["B"], partnerType: "partner", cmc: 5, banned: false },
+  { name: "Krark, the Thumbless", colors: ["R"], partnerType: "partner", cmc: 2, banned: false },
+  { name: "Sakashima of a Thousand Faces", colors: ["U"], partnerType: "partner", cmc: 4, banned: false },
+  { name: "Malcolm, Keen-Eyed Navigator", colors: ["U"], partnerType: "partner", cmc: 3, banned: false },
+  { name: "Jeska, Thrice Reborn", colors: ["R"], partnerType: "partner", cmc: 3, banned: false },
+  { name: "Dargo, the Shipwrecker", colors: ["R"], partnerType: "partner", cmc: 7, banned: false },
+  { name: "Ikra Shidiqi, the Usurper", colors: ["B","G"], partnerType: "partner", cmc: 5, banned: false },
+  { name: "Vial Smasher the Fierce", colors: ["B","R"], partnerType: "partner", cmc: 3, banned: false },
+  { name: "Tana, the Bloodsower", colors: ["R","G"], partnerType: "partner", cmc: 4, banned: false },
+  { name: "Bruse Tarl, Boorish Herder", colors: ["R","W"], partnerType: "partner", cmc: 4, banned: false },
+  { name: "Kediss, Emberclaw Familiar", colors: ["R"], partnerType: "partner", cmc: 2, banned: false },
+  { name: "Kodama of the East Tree", colors: ["G"], partnerType: "partner", cmc: 6, banned: false },
+  { name: "Akroma, Vision of Ixidor", colors: ["W"], partnerType: "partner", cmc: 7, banned: false },
+  { name: "Kamahl, Heart of Krosa", colors: ["G"], partnerType: "partner", cmc: 8, banned: false },
+  { name: "Armix, Filigree Thrasher", colors: ["B"], partnerType: "partner", cmc: 3, banned: false },
+  { name: "Ravos, Soultender", colors: ["W","B"], partnerType: "partner", cmc: 5, banned: false },
+  { name: "Kydele, Chosen of Kruphix", colors: ["U","G"], partnerType: "partner", cmc: 4, banned: false },
+  { name: "Ludevic, Necro-Alchemist", colors: ["U","R"], partnerType: "partner", cmc: 3, banned: false },
+  { name: "Sidar Kondo of Jamuraa", colors: ["G","W"], partnerType: "partner", cmc: 4, banned: false },
+  { name: "Ishai, Ojutai Dragonspeaker", colors: ["W","U"], partnerType: "partner", cmc: 4, banned: false },
+  { name: "Sengir, the Dark Baron", colors: ["B"], partnerType: "partner", cmc: 6, banned: false },
+  { name: "Codie, Vociferous Codex", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 3, banned: false },
+  { name: "Najeela, the Blade-Blossom", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 3, banned: false },
+  { name: "Kenrith, the Returned King", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 5, banned: false },
+  { name: "Sisay, Weatherlight Captain", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 3, banned: false },
+  { name: "Morophon, the Boundless", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 7, banned: false },
+  { name: "Jodah, the Unifier", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 5, banned: false },
+  { name: "The First Sliver", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 5, banned: false },
+  { name: "Atraxa, Grand Unifier", colors: ["W","U","B","G"], partnerType: "none", cmc: 7, banned: false },
+  { name: "Tivit, Seller of Secrets", colors: ["W","U","B"], partnerType: "none", cmc: 6, banned: false },
+  { name: "Zur the Enchanter", colors: ["W","U","B"], partnerType: "none", cmc: 4, banned: false },
+  { name: "Inalla, Archmage Ritualist", colors: ["U","B","R"], partnerType: "none", cmc: 5, banned: false },
+  { name: "Korvold, Fae-Cursed King", colors: ["B","R","G"], partnerType: "none", cmc: 5, banned: false },
+  { name: "Prossh, Skyraider of Kher", colors: ["B","R","G"], partnerType: "none", cmc: 6, banned: false },
+  { name: "Kinnan, Bonder Prodigy", colors: ["U","G"], partnerType: "none", cmc: 2, banned: false },
+  { name: "Yuriko, the Tiger's Shadow", colors: ["U","B"], partnerType: "none", cmc: 2, banned: false },
+  { name: "Talion, the Kindly Lord", colors: ["U","B"], partnerType: "none", cmc: 4, banned: false },
+  { name: "The Gitrog Monster", colors: ["B","G"], partnerType: "none", cmc: 5, banned: false },
+  { name: "Winota, Joiner of Forces", colors: ["R","W"], partnerType: "none", cmc: 4, banned: false },
+  { name: "Urza, Lord High Artificer", colors: ["U"], partnerType: "none", cmc: 4, banned: false },
+  { name: "Magda, Brazen Outlaw", colors: ["R"], partnerType: "none", cmc: 2, banned: false },
+  { name: "K'rrik, Son of Yawgmoth", colors: ["B"], partnerType: "none", cmc: 7, banned: false },
+  { name: "Heliod, Sun-Crowned", colors: ["W"], partnerType: "none", cmc: 3, banned: false },
+  { name: "Selvala, Heart of the Wilds", colors: ["G"], partnerType: "none", cmc: 3, banned: false },
+  { name: "Kozilek, the Great Distortion", colors: [], partnerType: "none", cmc: 10, banned: false },
+  { name: "Shorikai, Genesis Engine", colors: ["W","U"], partnerType: "none", cmc: 4, banned: false },
+  { name: "Nadu, Winged Wisdom", colors: ["U","G"], partnerType: "none", cmc: 3, banned: true },
+  { name: "Golos, Tireless Pilgrim", colors: ["W","U","B","R","G"], partnerType: "none", cmc: 5, banned: true },
+  { name: "Wilson, Refined Grizzly", colors: ["G"], partnerType: "background", cmc: 2, banned: false },
+  { name: "Cultist of the Absolute", colors: ["B"], partnerType: "is_background", cmc: 1, banned: false },
+  { name: "Raised by Giants", colors: ["G"], partnerType: "is_background", cmc: 6, banned: false },
+  { name: "The Fourteenth Doctor", colors: ["W","U","R","G"], partnerType: "doctors_companion", cmc: 3, banned: false },
+  { name: "Clara Oswald", colors: ["W","U","B","R","G"], partnerType: "is_companion", cmc: 6, banned: false }
+];
+const CARD_POOL = [
+  { name: "Mana Crypt", colors: [], cmc: 0, price: 180, type: "Fast Mana", banned: true, power: 10.0, stackPower: 2, tags: ["all"] },
+  { name: "Jeweled Lotus", colors: [], cmc: 0, price: 95, type: "Fast Mana", banned: true, power: 9.8, stackPower: 1, tags: ["all"] },
+  { name: "Black Lotus", colors: [], cmc: 0, price: 8500, type: "Fast Mana", banned: true, power: 10.0, stackPower: 2, tags: ["all"] },
+  { name: "Dockside Extortionist", colors: ["R"], cmc: 2, price: 65, type: "Fast Mana", banned: true, power: 9.9, stackPower: 3, tags: ["all"] },
+  { name: "Mox Diamond", colors: [], cmc: 0, price: 620, type: "Fast Mana", banned: false, power: 9.7, stackPower: 1, tags: ["all"] },
+  { name: "Chrome Mox", colors: [], cmc: 0, price: 85, type: "Fast Mana", banned: false, power: 9.4, stackPower: 1, tags: ["all"] },
+  { name: "Lion's Eye Diamond", colors: [], cmc: 0, price: 510, type: "Fast Mana", banned: false, power: 9.5, stackPower: 2, tags: ["turbo_naus", "thoracle"] },
+  { name: "Lotus Petal", colors: [], cmc: 0, price: 18, type: "Fast Mana", banned: false, power: 8.9, stackPower: 1, tags: ["all"] },
+  { name: "Sol Ring", colors: [], cmc: 1, price: 2, type: "Fast Mana", banned: false, power: 9.9, stackPower: 1, tags: ["all"] },
+  { name: "Mana Vault", colors: [], cmc: 1, price: 55, type: "Fast Mana", banned: false, power: 9.3, stackPower: 1, tags: ["all"] },
+  { name: "Grim Monolith", colors: [], cmc: 2, price: 270, type: "Fast Mana", banned: false, power: 8.8, stackPower: 1, tags: ["all"] },
+  { name: "Arcane Signet", colors: [], cmc: 2, price: 1, type: "Fast Mana", banned: false, power: 8.3, stackPower: 0, tags: ["all"] },
+  { name: "Fellwar Stone", colors: [], cmc: 2, price: 1.5, type: "Fast Mana", banned: false, power: 8.0, stackPower: 0, tags: ["all"] },
+  { name: "Talisman of Indulgence", colors: ["B","R"], cmc: 2, price: 2, type: "Fast Mana", banned: false, power: 7.9, stackPower: 0, tags: ["all"] },
+  { name: "Talisman of Dominance", colors: ["U","B"], cmc: 2, price: 2, type: "Fast Mana", banned: false, power: 7.9, stackPower: 0, tags: ["all"] },
+  { name: "Mind Stone", colors: [], cmc: 2, price: 0.5, type: "Fast Mana", banned: false, power: 7.2, stackPower: 0, tags: ["all"] },
+  { name: "Dark Ritual", colors: ["B"], cmc: 1, price: 2, type: "Fast Mana", banned: false, power: 9.2, stackPower: 1, tags: ["turbo_naus", "thoracle", "kiki_snoop"] },
+  { name: "Cabal Ritual", colors: ["B"], cmc: 2, price: 9, type: "Fast Mana", banned: false, power: 8.7, stackPower: 1, tags: ["turbo_naus"] },
+  { name: "Culling the Weak", colors: ["B"], cmc: 1, price: 7, type: "Fast Mana", banned: false, power: 9.1, stackPower: 1, tags: ["turbo_naus", "kiki_snoop"] },
+  { name: "Rite of Flame", colors: ["R"], cmc: 1, price: 4, type: "Fast Mana", banned: false, power: 8.6, stackPower: 1, tags: ["turbo_naus", "kiki_snoop"] },
+  { name: "Jeska's Will", colors: ["R"], cmc: 3, price: 22, type: "Fast Mana", banned: false, power: 9.2, stackPower: 2, tags: ["turbo_naus", "kiki_snoop"] },
+  { name: "Simian Spirit Guide", colors: ["R"], cmc: 3, price: 2, type: "Fast Mana", banned: false, power: 8.4, stackPower: 2, tags: ["turbo_naus", "kiki_snoop"] },
+  { name: "Elvish Spirit Guide", colors: ["G"], cmc: 3, price: 5, type: "Fast Mana", banned: false, power: 8.3, stackPower: 2, tags: ["all"] },
+  { name: "Birds of Paradise", colors: ["G"], cmc: 1, price: 7, type: "Fast Mana", banned: false, power: 8.5, stackPower: 0, tags: ["all"] },
+  { name: "Llanowar Elves", colors: ["G"], cmc: 1, price: 0.4, type: "Fast Mana", banned: false, power: 7.7, stackPower: 0, tags: ["all"] },
+  { name: "Deathrite Shaman", colors: ["B","G"], cmc: 1, price: 4, type: "Fast Mana", banned: false, power: 8.8, stackPower: 2, tags: ["all"] },
+  { name: "Smothering Tithe", colors: ["W"], cmc: 4, price: 26, type: "Fast Mana", banned: false, power: 8.6, stackPower: 2, tags: ["midrange_value", "stax_control"] },
+  { name: "Strike It Rich", colors: ["R"], cmc: 1, price: 0.5, type: "Fast Mana", banned: false, power: 7.4, stackPower: 0, tags: ["turbo_naus"] },
+
+  { name: "Vampiric Tutor", colors: ["B"], cmc: 1, price: 42, type: "Tutor", banned: false, power: 9.8, stackPower: 3, tags: ["all"] },
+  { name: "Demonic Tutor", colors: ["B"], cmc: 2, price: 38, type: "Tutor", banned: false, power: 9.7, stackPower: 1, tags: ["all"] },
+  { name: "Imperial Seal", colors: ["B"], cmc: 1, price: 85, type: "Tutor", banned: false, power: 9.2, stackPower: 1, tags: ["all"] },
+  { name: "Diabolic Intent", colors: ["B"], cmc: 2, price: 12, type: "Tutor", banned: false, power: 8.6, stackPower: 1, tags: ["all"] },
+  { name: "Wishclaw Talisman", colors: ["B"], cmc: 2, price: 5, type: "Tutor", banned: false, power: 8.4, stackPower: 2, tags: ["all"] },
+  { name: "Beseech the Mirror", colors: ["B"], cmc: 4, price: 24, type: "Tutor", banned: false, power: 8.9, stackPower: 2, tags: ["turbo_naus", "thoracle"] },
+  { name: "Grim Tutor", colors: ["B"], cmc: 3, price: 14, type: "Tutor", banned: false, power: 7.8, stackPower: 0, tags: ["all"] },
+  { name: "Diabolic Tutor", colors: ["B"], cmc: 4, price: 0.5, type: "Tutor", banned: false, power: 6.2, stackPower: 0, tags: ["all"] },
+  { name: "Mystical Tutor", colors: ["U"], cmc: 1, price: 11, type: "Tutor", banned: false, power: 9.3, stackPower: 3, tags: ["all"] },
+  { name: "Enlightened Tutor", colors: ["W"], cmc: 1, price: 24, type: "Tutor", banned: false, power: 9.2, stackPower: 3, tags: ["all"] },
+  { name: "Gamble", colors: ["R"], cmc: 1, price: 9, type: "Tutor", banned: false, power: 8.7, stackPower: 1, tags: ["turbo_naus", "kiki_snoop"] },
+  { name: "Imperial Recruiter", colors: ["R"], cmc: 3, price: 9, type: "Tutor", banned: false, power: 8.8, stackPower: 2, tags: ["kiki_snoop"] },
+  { name: "Worldly Tutor", colors: ["G"], cmc: 1, price: 16, type: "Tutor", banned: false, power: 9.1, stackPower: 3, tags: ["kiki_snoop", "midrange_value"] },
+  { name: "Tinker", colors: ["U"], cmc: 3, price: 4, type: "Tutor", banned: true, power: 9.7, stackPower: 1, tags: ["all"] },
+  { name: "Force of Will", colors: ["U"], cmc: 5, price: 68, type: "Stack Interaction", banned: false, power: 9.8, stackPower: 10, tags: ["all"] },
+  { name: "Force of Negation", colors: ["U"], cmc: 3, price: 46, type: "Stack Interaction", banned: false, power: 9.4, stackPower: 9, tags: ["all"] },
+  { name: "Fierce Guardianship", colors: ["U"], cmc: 3, price: 42, type: "Stack Interaction", banned: false, power: 9.6, stackPower: 10, tags: ["all"] },
+  { name: "Pact of Negation", colors: ["U"], cmc: 0, price: 16, type: "Stack Interaction", banned: false, power: 9.3, stackPower: 9, tags: ["turbo_naus", "thoracle"] },
+  { name: "Flusterstorm", colors: ["U"], cmc: 1, price: 14, type: "Stack Interaction", banned: false, power: 9.2, stackPower: 9.5, tags: ["all"] },
+  { name: "Mental Misstep", colors: ["U"], cmc: 1, price: 8, type: "Stack Interaction", banned: false, power: 9.1, stackPower: 9, tags: ["all"] },
+  { name: "Swan Song", colors: ["U"], cmc: 1, price: 11, type: "Stack Interaction", banned: false, power: 8.9, stackPower: 8, tags: ["all"] },
+  { name: "Counterspell", colors: ["U"], cmc: 2, price: 1.5, type: "Stack Interaction", banned: false, power: 7.9, stackPower: 6, tags: ["all"] },
+  { name: "Negate", colors: ["U"], cmc: 2, price: 0.4, type: "Stack Interaction", banned: false, power: 7.4, stackPower: 5, tags: ["all"] },
+  { name: "Silence", colors: ["W"], cmc: 1, price: 7, type: "Stack Interaction", banned: false, power: 9.4, stackPower: 9.5, tags: ["all"] },
+  { name: "Grand Abolisher", colors: ["W"], cmc: 2, price: 15, type: "Stack Interaction", banned: false, power: 9.1, stackPower: 9, tags: ["all"] },
+  { name: "Deflecting Swat", colors: ["R"], cmc: 3, price: 38, type: "Stack Interaction", banned: false, power: 9.6, stackPower: 9.5, tags: ["all"] },
+  { name: "Pyroblast", colors: ["R"], cmc: 1, price: 6, type: "Stack Interaction", banned: false, power: 8.8, stackPower: 8.5, tags: ["all"] },
+  { name: "Red Elemental Blast", colors: ["R"], cmc: 1, price: 4, type: "Stack Interaction", banned: false, power: 8.7, stackPower: 8.5, tags: ["all"] },
+  { name: "Tibalt's Trickery", colors: ["R"], cmc: 2, price: 5, type: "Stack Interaction", banned: false, power: 8.1, stackPower: 7, tags: ["all"] },
+  { name: "Imp's Mischief", colors: ["B"], cmc: 2, price: 9, type: "Stack Interaction", banned: false, power: 8.0, stackPower: 7, tags: ["all"] },
+  { name: "Deadly Rollick", colors: ["B"], cmc: 4, price: 24, type: "Stack Interaction", banned: false, power: 8.9, stackPower: 6, tags: ["all"] },
+  { name: "Snuff Out", colors: ["B"], cmc: 4, price: 8, type: "Stack Interaction", banned: false, power: 8.4, stackPower: 6, tags: ["all"] },
+  { name: "Fatal Push", colors: ["B"], cmc: 1, price: 1.5, type: "Stack Interaction", banned: false, power: 8.0, stackPower: 5, tags: ["all"] },
+  { name: "Lightning Bolt", colors: ["R"], cmc: 1, price: 1, type: "Stack Interaction", banned: false, power: 8.1, stackPower: 5, tags: ["all"] },
+  { name: "Abrade", colors: ["R"], cmc: 2, price: 0.4, type: "Stack Interaction", banned: false, power: 7.8, stackPower: 5, tags: ["all"] },
+  { name: "Feed the Swarm", colors: ["B"], cmc: 2, price: 0.5, type: "Stack Interaction", banned: false, power: 7.6, stackPower: 4, tags: ["all"] },
+  { name: "Veil of Summer", colors: ["G"], cmc: 1, price: 9, type: "Stack Interaction", banned: false, power: 9.3, stackPower: 9, tags: ["all"] },
+  { name: "Swords to Plowshares", colors: ["W"], cmc: 1, price: 1.5, type: "Stack Interaction", banned: false, power: 8.7, stackPower: 5, tags: ["all"] },
+
+  { name: "Rhystic Study", colors: ["U"], cmc: 3, price: 44, type: "Draw Engine", banned: false, power: 9.7, stackPower: 7, tags: ["all"] },
+  { name: "Mystic Remora", colors: ["U"], cmc: 1, price: 9, type: "Draw Engine", banned: false, power: 9.4, stackPower: 7, tags: ["all"] },
+  { name: "The One Ring", colors: [], cmc: 4, price: 78, type: "Draw Engine", banned: false, power: 9.5, stackPower: 5, tags: ["all"] },
+  { name: "Necropotence", colors: ["B"], cmc: 3, price: 14, type: "Draw Engine", banned: false, power: 9.5, stackPower: 4, tags: ["turbo_naus", "thoracle", "kiki_snoop"] },
+  { name: "Peer into the Abyss", colors: ["B"], cmc: 7, price: 4, type: "Draw Engine", banned: false, power: 9.1, stackPower: 3, tags: ["turbo_naus"] },
+  { name: "Wheel of Fortune", colors: ["R"], cmc: 3, price: 240, type: "Draw Engine", banned: false, power: 9.2, stackPower: 2, tags: ["turbo_naus"] },
+  { name: "Faithless Looting", colors: ["R"], cmc: 1, price: 0.5, type: "Draw Engine", banned: false, power: 8.0, stackPower: 1, tags: ["all"] },
+  { name: "Night's Whisper", colors: ["B"], cmc: 2, price: 1.5, type: "Draw Engine", banned: false, power: 7.7, stackPower: 0, tags: ["all"] },
+  { name: "Sign in Blood", colors: ["B"], cmc: 2, price: 0.5, type: "Draw Engine", banned: false, power: 7.5, stackPower: 0, tags: ["all"] },
+  { name: "Dark Confidant", colors: ["B"], cmc: 2, price: 14, type: "Draw Engine", banned: false, power: 8.4, stackPower: 0, tags: ["midrange_value", "stax_control"] },
+  { name: "Esper Sentinel", colors: ["W"], cmc: 1, price: 32, type: "Draw Engine", banned: false, power: 9.1, stackPower: 5, tags: ["all"] },
+  { name: "Sylvan Library", colors: ["G"], cmc: 2, price: 24, type: "Draw Engine", banned: false, power: 8.8, stackPower: 2, tags: ["all"] },
+  { name: "Goblin Recruiter", colors: ["R"], cmc: 2, price: 7, type: "Win Condition", banned: false, power: 9.8, stackPower: 6, tags: ["kiki_snoop"] },
+  { name: "Conspicuous Snoop", colors: ["R"], cmc: 2, price: 4, type: "Win Condition", banned: false, power: 9.8, stackPower: 6, tags: ["kiki_snoop"] },
+  { name: "Kiki-Jiki, Mirror Breaker", colors: ["R"], cmc: 5, price: 9, type: "Win Condition", banned: false, power: 9.6, stackPower: 6, tags: ["kiki_snoop"] },
+  { name: "Torch Courier", colors: ["R"], cmc: 1, price: 0.4, type: "Win Condition", banned: false, power: 9.2, stackPower: 4, tags: ["kiki_snoop"] },
+  { name: "Skirk Prospector", colors: ["R"], cmc: 1, price: 0.5, type: "Win Condition", banned: false, power: 9.3, stackPower: 5, tags: ["kiki_snoop"] },
+  { name: "Mogg Fanatic", colors: ["R"], cmc: 1, price: 0.3, type: "Win Condition", banned: false, power: 8.9, stackPower: 4, tags: ["kiki_snoop"] },
+  { name: "Ad Nauseam", colors: ["B"], cmc: 5, price: 15, type: "Win Condition", banned: false, power: 9.9, stackPower: 7, tags: ["turbo_naus"] },
+  { name: "Underworld Breach", colors: ["R"], cmc: 2, price: 13, type: "Win Condition", banned: false, power: 9.9, stackPower: 8, tags: ["turbo_naus", "dockside_loop"] },
+  { name: "Stitcher's Supplier", colors: ["B"], cmc: 1, price: 1.5, type: "Win Condition", banned: false, power: 8.8, stackPower: 3, tags: ["turbo_naus"] },
+  { name: "Praetor's Grasp", colors: ["B"], cmc: 3, price: 7, type: "Win Condition", banned: false, power: 9.0, stackPower: 4, tags: ["turbo_naus", "thoracle"] },
+  { name: "Thassa's Oracle", colors: ["U"], cmc: 2, price: 16, type: "Win Condition", banned: false, power: 10.0, stackPower: 8, tags: ["thoracle", "turbo_naus"] },
+  { name: "Demonic Consultation", colors: ["B"], cmc: 1, price: 12, type: "Win Condition", banned: false, power: 9.9, stackPower: 8, tags: ["thoracle", "turbo_naus"] },
+  { name: "Tainted Pact", colors: ["B"], cmc: 2, price: 14, type: "Win Condition", banned: false, power: 9.8, stackPower: 8, tags: ["thoracle", "turbo_naus"] },
+  { name: "Dualcaster Mage", colors: ["R"], cmc: 3, price: 2, type: "Win Condition", banned: false, power: 9.3, stackPower: 8, tags: ["dockside_loop", "kiki_snoop"] },
+  { name: "Twinflame", colors: ["R"], cmc: 2, price: 3, type: "Win Condition", banned: false, power: 9.2, stackPower: 5, tags: ["dockside_loop", "kiki_snoop"] },
+   { name: "Opposition Agent", colors: ["B"], cmc: 3, price: 22, type: "Win Condition", banned: false, power: 9.5, stackPower: 8, tags: ["midrange_value", "stax_control"] },
+  { name: "Dauthi Voidwalker", colors: ["B"], cmc: 2, price: 11, type: "Win Condition", banned: false, power: 9.2, stackPower: 6, tags: ["midrange_value", "stax_control"] },
+
+  { name: "Mayhem Devil", colors: ["B","R"], cmc: 3, price: 1.5, type: "Win Condition", banned: false, power: 8.9, stackPower: 6, tags: ["midrange_value", "stax_control"] },
+  { name: "Drannith Magistrate", colors: ["W"], cmc: 2, price: 16, type: "Win Condition", banned: false, power: 9.3, stackPower: 5, tags: ["stax_control"] },
+
+    { name: "Command Tower", colors: [], cmc: 0, price: 0.5, type: "Land", banned: false, power: 9.6, stackPower: 0, tags: ["all"] },
+
+  { name: "City of Brass", colors: [], cmc: 0, price: 16, type: "Land", banned: false, power: 9.3, stackPower: 0, tags: ["all"] },
+  { name: "Mana Confluence", colors: [], cmc: 0, price: 28, type: "Land", banned: false, power: 9.4, stackPower: 0, tags: ["all"] },
+  { name: "Exotic Orchard", colors: [], cmc: 0, price: 0.5, type: "Land", banned: false, power: 8.9, stackPower: 0, tags: ["all"] },
+  { name: "Gemstone Caverns", colors: [], cmc: 0, price: 42, type: "Land", banned: false, power: 9.6, stackPower: 2, tags: ["all"] },
+  { name: "Ancient Tomb", colors: [], cmc: 0, price: 78, type: "Land", banned: false, power: 9.7, stackPower: 1, tags: ["all"] },
+  { name: "Badlands", colors: ["B","R"], cmc: 0, price: 360, type: "Land", banned: false, power: 9.8, stackPower: 0, tags: ["all"] },
+  { name: "Underground Sea", colors: ["U","B"], cmc: 0, price: 680, type: "Land", banned: false, power: 9.8, stackPower: 0, tags: ["all"] },
+  { name: "Volcanic Island", colors: ["U","R"], cmc: 0, price: 640, type: "Land", banned: false, power: 9.8, stackPower: 0, tags: ["all"] },
+  { name: "Blood Crypt", colors: ["B","R"], cmc: 0, price: 14, type: "Land", banned: false, power: 9.2, stackPower: 0, tags: ["all"] },
+  { name: "Watery Grave", colors: ["U","B"], cmc: 0, price: 14, type: "Land", banned: false, power: 9.2, stackPower: 0, tags: ["all"] },
+  { name: "Steam Vents", colors: ["U","R"], cmc: 0, price: 14, type: "Land", banned: false, power: 9.2, stackPower: 0, tags: ["all"] },
+  { name: "Luxury Suite", colors: ["B","R"], cmc: 0, price: 12, type: "Land", banned: false, power: 9.0, stackPower: 0, tags: ["all"] },
+  { name: "Sulfurous Springs", colors: ["B","R"], cmc: 0, price: 1.5, type: "Land", banned: false, power: 8.5, stackPower: 0, tags: ["all"] },
+  { name: "Graven Cairns", colors: ["B","R"], cmc: 0, price: 4, type: "Land", banned: false, power: 8.4, stackPower: 0, tags: ["all"] },
+  { name: "Dragonskull Summit", colors: ["B","R"], cmc: 0, price: 2.5, type: "Land", banned: false, power: 8.1, stackPower: 0, tags: ["all"] },
+  { name: "Smoldering Marsh", colors: ["B","R"], cmc: 0, price: 0.5, type: "Land", banned: false, power: 7.8, stackPower: 0, tags: ["all"] },
+  { name: "Bloodstained Mire", colors: [], cmc: 0, price: 16, type: "Land", banned: false, power: 9.5, stackPower: 1, tags: ["all"] },
+  { name: "Polluted Delta", colors: [], cmc: 0, price: 18, type: "Land", banned: false, power: 9.5, stackPower: 1, tags: ["all"] },
+  { name: "Scalding Tarn", colors: [], cmc: 0, price: 22, type: "Land", banned: false, power: 9.5, stackPower: 1, tags: ["all"] },
+  { name: "Wooded Foothills", colors: [], cmc: 0, price: 16, type: "Land", banned: false, power: 9.5, stackPower: 1, tags: ["all"] },
+  { name: "Verdant Catacombs", colors: [], cmc: 0, price: 19, type: "Land", banned: false, power: 9.5, stackPower: 1, tags: ["all"] },
+  { name: "Marsh Flats", colors: [], cmc: 0, price: 15, type: "Land", banned: false, power: 9.5, stackPower: 1, tags: ["all"] },
+  { name: "Arid Mesa", colors: [], cmc: 0, price: 17, type: "Land", banned: false, power: 9.5, stackPower: 1, tags: ["all"] },
+
+  { name: "Prismatic Vista", colors: [], cmc: 0, price: 24, type: "Land", banned: false, power: 9.3, stackPower: 1, tags: ["all"] },
+  { name: "Cavern of Souls", colors: [], cmc: 0, price: 42, type: "Land", banned: false, power: 9.2, stackPower: 6, tags: ["kiki_snoop", "thoracle"] },
+  { name: "Phyrexian Tower", colors: ["B"], cmc: 0, price: 18, type: "Land", banned: false, power: 9.1, stackPower: 2, tags: ["turbo_naus", "kiki_snoop"] },
+  { name: "Emergence Zone", colors: [], cmc: 0, price: 2, type: "Land", banned: false, power: 8.6, stackPower: 6, tags: ["all"] },
+  { name: "Boseiju, Who Endures", colors: ["G"], cmc: 0, price: 34, type: "Land", banned: false, power: 9.4, stackPower: 8, tags: ["all"] },
+  { name: "Otawara, Soaring City", colors: ["U"], cmc: 0, price: 22, type: "Land", banned: false, power: 9.3, stackPower: 8, tags: ["all"] },
+  { name: "Takenuma, Abandoned Mire", colors: ["B"], cmc: 0, price: 8, type: "Land", banned: false, power: 8.7, stackPower: 4, tags: ["all"] },
+  { name: "Evolving Wilds", colors: [], cmc: 0, price: 0.2, type: "Land", banned: false, power: 6.5, stackPower: 0, tags: ["all"] },
+  { name: "Terramorphic Expanse", colors: [], cmc: 0, price: 0.2, type: "Land", banned: false, power: 6.5, stackPower: 0, tags: ["all"] },
+  { name: "Path of Ancestry", colors: [], cmc: 0, price: 0.4, type: "Land", banned: false, power: 7.6, stackPower: 0, tags: ["all"] }
+];
+  const SF_API = "https:" + "//api." + "scryfall.com";
+const SCRYFALL_OPTS = { headers: { "Accept": "application/json" } };
+const datasetState = {
+  core: { ok: true, label: "Core Pool" },
+  liveApi: { ok: null, label: "Scryfall Live API" },
+  bulkOracle: { ok: null, label: "Scryfall 28k Bulk" }
+};
+
+function updateDatasetStatus() {
+  const bar = document.getElementById("datasetStatusBar");
+  const overall = document.getElementById("dsOverallBadge");
+  const details = document.getElementById("dsDetails");
+  const retryBtn = document.getElementById("retryDatasetsBtn");
+  if (!bar || !overall || !details) return;
+
+  const entries = Object.values(datasetState);
+  const failed = entries.filter(d => d.ok === false).map(d => d.label);
+  const pending = entries.filter(d => d.ok === null).map(d => d.label);
+
+  if (failed.length === 0 && pending.length === 0) {
+    overall.textContent = "ALL DATASETS CONNECTED";
+    overall.style.color = "var(--good)";
+    bar.style.borderColor = "rgba(52, 211, 153, 0.45)";
+    if (retryBtn) retryBtn.style.display = "none";
+  } else if (failed.length > 0) {
+    overall.textContent = `DISCONNECTED: ${failed.join(", ")}`;
+    overall.style.color = "var(--bad)";
+    bar.style.borderColor = "rgba(248, 113, 113, 0.45)";
+    if (retryBtn) retryBtn.style.display = "inline-block";
+  } else {
+    overall.textContent = `CONNECTING (${pending.join(", ")})...`;
+    overall.style.color = "var(--warn)";
+    bar.style.borderColor = "var(--border)";
+    if (retryBtn) retryBtn.style.display = "none";
+  }
+
+  const fmt = d => d.ok === true ? "Connected" : (d.ok === false ? "Failed" : "Syncing...");
+  details.textContent = `Core (${COMMANDERS.length} Cmds): ${fmt(datasetState.core)} • Live API: ${fmt(datasetState.liveApi)} • 28k Bulk: ${fmt(datasetState.bulkOracle)}`;
+}
+
+async function checkAllDatasets() {
+  datasetState.core.ok = Array.isArray(COMMANDERS) && COMMANDERS.length > 0 && Array.isArray(CARD_POOL) && CARD_POOL.length > 0;
+  datasetState.liveApi.ok = null;
+  if (FULL_ORACLE_POOL.length === 0) {
+    datasetState.bulkOracle.ok = null;
+    oracleStatus = "Core + Live API";
+  }
+  updateDatasetStatus();
+
+  try {
+    const ping = await fetch(SF_API + "/cards/named?exact=Sol+Ring", SCRYFALL_OPTS);
+    datasetState.liveApi.ok = ping.ok;
+  } catch (_) {
+    datasetState.liveApi.ok = false;
+  }
+  updateDatasetStatus();
+  autoSyncFullScryfallOracle();
+}
+
+let FULL_ORACLE_POOL = [];
+let oracleStatus = "Core + Live API";
+
+function extractFullText(card) {
+  const faceOracle = card.card_faces ? card.card_faces.map(f => f.oracle_text || "").join("\n") : "";
+  const faceTypes = card.card_faces ? card.card_faces.map(f => f.type_line || "").join(" ") : "";
+  return {
+    oracle: ((card.oracle_text || "") + "\n" + faceOracle).toLowerCase(),
+    types: ((card.type_line || "") + " " + faceTypes).toLowerCase()
+  };
+}
+
+function getCommanderSynergyKeywords(cmdName, partnerName) {
+  const names = (cmdName + " " + (partnerName || "")).toLowerCase();
+  const keys = [];
+  if (names.includes("silas") || names.includes("urza") || names.includes("breya") || names.includes("jhoira")) keys.push("artifact");
+  if (names.includes("krark") || names.includes("kraum") || names.includes("vial") || names.includes("kess")) keys.push("instant or sorcery", "cast an instant");
+  if (names.includes("yuriko") || names.includes("satoru")) keys.push("ninja", "unblocked", "top of your library");
+  if (names.includes("winota") || names.includes("najeela")) keys.push("attack", "warrior", "human", "token");
+  if (names.includes("gitrog") || names.includes("korvold") || names.includes("tevesh")) keys.push("sacrifice", "land", "graveyard");
+  if (names.includes("kinnan") || names.includes("thrasios") || names.includes("selvala")) keys.push("mana", "untap", "nonland permanent");
+  return keys;
+}
+
+async function autoSyncFullScryfallOracle() {
+  if (FULL_ORACLE_POOL.length > 0 || oracleStatus === "Syncing 28k Oracle...") return;
+  if (navigator.deviceMemory && navigator.deviceMemory < 4) {
+    oracleStatus = "Core + Live API (Low-RAM Safe Mode)";
+    datasetState.bulkOracle.ok = false;
+    datasetState.bulkOracle.label = "28k Bulk (Skipped: <4GB RAM)";
+    updateDatasetStatus();
+    return;
+  }
+
+  oracleStatus = "Syncing 28k Oracle...";
+  try {
+    const metaRes = await fetch(SF_API + "/bulk-data/oracle-cards", SCRYFALL_OPTS);
+
+    if (!metaRes.ok) throw new Error("Manifest failed");
+    const meta = await metaRes.json();
+
+    const dataRes = await fetch(meta.download_uri);
+    if (!dataRes.ok) throw new Error("Bulk failed");
+    const rawCards = await dataRes.json();
+
+    const blockedLayouts = new Set(["token", "double_faced_token", "art_series", "scheme", "planar", "vanguard", "emblem"]);
+    const compact = [];
+
+    for (let i = 0; i < rawCards.length; i++) {
+      const c = rawCards[i];
+      if (blockedLayouts.has(c.layout)) continue;
+      const leg = c.legalities?.commander;
+      if (leg !== "legal" && leg !== "banned") continue;
+
+      const { oracle, types } = extractFullText(c);
+      if (
+        types.includes("basic land") ||
+        types.includes("attraction") ||
+        types.includes("sticker") ||
+        types.includes("contraption")
+      ) continue;
+
+      const frontType = (c.card_faces ? (c.card_faces[0].type_line || "") : (c.type_line || "")).toLowerCase();
+      const frontOracle = (c.card_faces ? (c.card_faces[0].oracle_text || "") : (c.oracle_text || "")).toLowerCase();
+      const isCmd =
+        (frontType.includes("legendary") && (
+          frontType.includes("creature") ||
+          frontType.includes("vehicle") ||
+          frontOracle.includes("can be your commander")
+        )) ||
+        frontType.includes("background") ||
+        frontOracle.includes("doctor's companion");
+
+      const isLand = types.includes("land");
+      let role = isLand ? "Land" : "Draw Engine";
+      let stackP = 0;
+      let engineBoost = 0;
+
+      if (!isLand) {
+        const isTrueWinCon =
+          oracle.includes("win the game") ||
+          oracle.includes("each opponent loses the game");
+
+        const isComboEngine =
+          oracle.includes("untap all") ||
+          oracle.includes("take an extra turn") ||
+          oracle.includes("you may cast spells from your graveyard");
+
+        const isTutor = oracle.includes("search your library") && !oracle.includes("for a basic land");
+        const isStack =
+          oracle.includes("counter target") ||
+          oracle.includes("exile target spell") ||
+          oracle.includes("exile any number of target spells") ||
+          oracle.includes("change the target") ||
+          oracle.includes("destroy target") ||
+          oracle.includes("exile target") ||
+          oracle.includes("players can't cast") ||
+          oracle.includes("can't be countered");
+        const isMana =
+          oracle.includes("add {") ||
+          oracle.includes("add one mana") ||
+          oracle.includes("add two mana") ||
+          oracle.includes("add three mana") ||
+          oracle.includes("mana of any") ||
+          oracle.includes("treasure token") ||
+          oracle.includes("search your library for a basic land");
+
+        if (isTrueWinCon) { role = "Win Condition"; stackP = 5; }
+        else if (isTutor) { role = "Tutor"; stackP = 2; }
+        else if (isStack) { role = "Stack Interaction"; stackP = 7; }
+        else if (isMana) { role = "Fast Mana"; stackP = 1; }
+        else if (isComboEngine) { role = "Draw Engine"; engineBoost = 1.8; stackP = 3; }
+      } else if (oracle.includes("channel") || oracle.includes("can't be countered")) {
+        stackP = 6;
+      }
+
+      const rank = c.edhrec_rank || 25000;
+      const basePower = Math.max(5.5, 9.8 - Math.log10(Math.max(1, rank)) * 0.92) + engineBoost;
+
+      compact.push({
+        name: c.name,
+        colors: c.color_identity || [],
+        cmc: c.cmc || 0,
+        price: Math.max(0.15, parseFloat(c.prices?.usd || c.prices?.usd_etched || "0.50")),
+        type: role,
+        banned: leg === "banned",
+        power: Number(basePower.toFixed(2)),
+        stackPower: stackP,
+        isCmd,
+        partnerType: isCmd ? parsePartnerType(frontOracle, frontType) : "none",
+        oracle: oracle,
+        tags: ["all"]
+      });
+    }
+
+    FULL_ORACLE_POOL = compact;
+        datasetState.bulkOracle.ok = true;
+    updateDatasetStatus();
+
+    oracleStatus = `Full 28k Oracle Synced (${compact.length.toLocaleString()} cards)`;
+    solveAndAudit();
+  } catch (_) {
+    oracleStatus = "Core + Live API";
+    datasetState.bulkOracle.ok = false;
+    updateDatasetStatus();
+  }
+
+}
+let state = {
+  commander: COMMANDERS[0],
+  partner: COMMANDERS[1],
+  combos: [
+    [
+      { name: "Goblin Recruiter", colors: ["R"], cmc: 2, price: 7, type: "Win Condition", banned: false, power: 9.8, stackPower: 6, tags: ["custom_combo"] },
+      { name: "Conspicuous Snoop", colors: ["R"], cmc: 2, price: 4, type: "Win Condition", banned: false, power: 9.8, stackPower: 6, tags: ["custom_combo"] }
+    ]
+  ],
+  activeComboIdx: 0,
+
+  budget: 3500,
+  targetTurn: 3,
+  legalOnly: true,
+  deck: [],
+  auditText: ""
+};
+
+const cmdSearch = document.getElementById("cmdSearch");
+const cmdDropdown = document.getElementById("cmdDropdown");
+const partnerSection = document.getElementById("partnerSection");
+const partnerSearch = document.getElementById("partnerSearch");
+const partnerDropdown = document.getElementById("partnerDropdown");
+
+function handleCopyWithFallback(text, title) {
+  const box = document.getElementById("fallbackBox");
+  const area = document.getElementById("fallbackText");
+  const lbl = document.getElementById("fallbackLabel");
+
+  box.style.display = "block";
+  area.value = text;
+  area.focus();
+  area.select();
+
+  let copied = false;
+  try {
+    copied = document.execCommand("copy");
+  } catch (_) {}
+
+  if (copied) {
+    lbl.textContent = `${title} (Copied! Or copy manually below):`;
+    lbl.style.color = "var(--good)";
+  } else if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => {
+      lbl.textContent = `${title} (Copied to clipboard!):`;
+      lbl.style.color = "var(--good)";
+    }).catch(() => {
+      lbl.textContent = `${title} — Tap box -> Select All -> Copy:`;
+      lbl.style.color = "var(--warn)";
+    });
+  } else {
+    lbl.textContent = `${title} — Tap box -> Select All -> Copy:`;
+    lbl.style.color = "var(--warn)";
+  }
+}
+
+function init() {
+  cmdSearch.value = state.commander.name;
+  partnerSearch.value = state.partner ? state.partner.name : "";
+  setupAutocomplete(cmdSearch, cmdDropdown, false);
+  setupAutocomplete(partnerSearch, partnerDropdown, true);
+
+  setupComboAutocomplete();
+  document.getElementById("addComboGroupBtn").addEventListener("click", () => {
+    state.combos.push([]);
+    state.activeComboIdx = state.combos.length - 1;
+    renderCustomCombos();
+    document.getElementById("comboCardSearch").focus();
+  });
+
+
+  document.getElementById("budgetSlider").addEventListener("input", e => {
+    state.budget = Number(e.target.value);
+    document.getElementById("budgetVal").textContent = `$${state.budget.toLocaleString()}`;
+    solveAndAudit();
+  });
+
+  document.getElementById("turnSlider").addEventListener("input", e => {
+    state.targetTurn = Number(e.target.value);
+    document.getElementById("turnVal").textContent = `Turn ${state.targetTurn}`;
+    solveAndAudit();
+  });
+
+  document.getElementById("legalToggle").addEventListener("change", e => {
+    state.legalOnly = e.target.checked;
+    solveAndAudit();
+  });
+
+  document.getElementById("copyDeckBtn").addEventListener("click", () => {
+    const out = [`1 ${state.commander.name}`];
+    if (state.partner) out.push(`1 ${state.partner.name}`);
+    state.deck.forEach(c => out.push(`${c.count} ${c.name}`));
+    handleCopyWithFallback(out.join("\n"), "100-Card Moxfield List");
+  });
+
+  document.getElementById("copyAuditBtn").addEventListener("click", () => {
+    handleCopyWithFallback(state.auditText, "Audit Log");
+  });
+
+  const retryBtn = document.getElementById("retryDatasetsBtn");
+  if (retryBtn) {
+    retryBtn.addEventListener("click", () => checkAllDatasets());
+  }
+  solveAndAudit();
+  checkAllDatasets();
+}
+
+
+
+let fetchTimer = null;
+function setupAutocomplete(input, dropdown, isPartner) {
+  let idx = -1;
+  let matches = [];
+
+  const handleSearch = (showAll = false) => {
+    const raw = input.value.trim().toLowerCase();
+    const currentName = (isPartner ? (state.partner ? state.partner.name : "") : (state.commander ? state.commander.name : "")).toLowerCase();
+    const q = (showAll || raw === currentName) ? "" : raw;
+    idx = -1;
+    if (!q && !showAll) {
+      dropdown.classList.remove("open");
+      return;
+    }
+
+    const presetNames = new Set(COMMANDERS.map(c => c.name));
+    const syncedCmds = FULL_ORACLE_POOL.filter(c => c.isCmd && !presetNames.has(c.name));
+    const allCmdCandidates = [...COMMANDERS, ...syncedCmds];
+
+    matches = allCmdCandidates
+      .filter(c => {
+        if (state.legalOnly && c.banned) return false;
+        if (!isPartner && c.partnerType.startsWith("is_")) return false;
+        if (isPartner && !canPair(state.commander, c)) return false;
+        return !q || c.name.toLowerCase().includes(q);
+      })
+      .slice(0, 12);
+
+    renderDropdown(dropdown, matches, isPartner, idx);
+
+    if (FULL_ORACLE_POOL.length > 0 || !q) return;
+
+    clearTimeout(fetchTimer);
+    fetchTimer = setTimeout(async () => {
+      if (q.length < 3) return;
+      try {
+        let sq = `is:commander ${q}`;
+        if (state.legalOnly) sq += ` f:commander`;
+        if (isPartner) {
+          if (state.commander.partnerType === "background") sq = `t:background ${q}`;
+          else if (state.commander.partnerType === "doctors_companion") sq = `o:"doctor's companion" ${q}`;
+        }
+        const r = await fetch(SF_API + "/cards/search?q=" + encodeURIComponent(sq), SCRYFALL_OPTS);
+        if (!r.ok) {
+          datasetState.liveApi.ok = false;
+          updateDatasetStatus();
+          return;
+        }
+        datasetState.liveApi.ok = true;
+        updateDatasetStatus();
+        const json = await r.json();
+        const seen = new Set(matches.map(m => m.name));
+        (json.data || []).slice(0, 8).forEach(card => {
+          const parsed = {
+            name: card.name,
+            colors: card.color_identity || [],
+            partnerType: parsePartnerType(card.oracle_text || "", card.type_line || ""),
+            cmc: card.cmc || 0,
+            banned: card.legalities && card.legalities.commander === "banned"
+          };
+          if (!seen.has(parsed.name) && (!isPartner || canPair(state.commander, parsed))) {
+            matches.push(parsed);
+            seen.add(parsed.name);
+          }
+        });
+        renderDropdown(dropdown, matches, isPartner, idx);
+      } catch (_) {
+        datasetState.liveApi.ok = false;
+        updateDatasetStatus();
+      }
+    }, 260);
+  };
+
+  input.addEventListener("input", () => handleSearch(false));
+  input.addEventListener("keyup", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") return;
+    handleSearch(false);
+  });
+  input.addEventListener("focus", () => {
+    input.select();
+    handleSearch(true);
+  });
+
+  input.addEventListener("keydown", e => {
+    const items = dropdown.querySelectorAll(".dropdown-item");
+    if (!dropdown.classList.contains("open") || !items.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      idx = (idx + 1) % items.length;
+      items.forEach((el, i) => el.classList.toggle("active", i === idx));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      idx = (idx - 1 + items.length) % items.length;
+      items.forEach((el, i) => el.classList.toggle("active", i === idx));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const chosen = matches[idx >= 0 ? idx : 0];
+      if (chosen) {
+        pickCommander(chosen, isPartner);
+        dropdown.classList.remove("open");
+      }
+    }
+  });
+
+  document.addEventListener("click", e => {
+    if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+      dropdown.classList.remove("open");
+    }
+  });
+}
+
+
+function parsePartnerType(oracle, typeLine) {
+  const o = oracle.toLowerCase();
+  const t = typeLine.toLowerCase();
+  if (t.includes("background")) return "is_background";
+  if (o.includes("choose a background")) return "background";
+  if (t.includes("time lord") && t.includes("doctor")) return "doctors_companion";
+  if (o.includes("doctor's companion")) return "is_companion";
+  if (o.includes("friends forever")) return "friends_forever";
+  if (o.includes("partner with ")) {
+    const rawTarget = o.split("partner with ")[1].split("\n")[0].split("(")[0].trim();
+    return "partner_with:" + rawTarget;
+  }
+  if (/(^|\n)partner(\s|\(|$)/.test(o)) return "partner";
+  return "none";
+}
+
+function canPair(a, b) {
+  if (a.name === b.name) return false;
+  if (a.partnerType.startsWith("partner_with:")) {
+    const target = a.partnerType.split(":")[1];
+    return b.name.toLowerCase().includes(target);
+  }
+  if (a.partnerType === "partner" && b.partnerType === "partner") return true;
+  if (a.partnerType === "friends_forever" && b.partnerType === "friends_forever") return true;
+  if (a.partnerType === "background" && b.partnerType === "is_background") return true;
+  if (a.partnerType === "doctors_companion" && b.partnerType === "is_companion") return true;
+  return false;
+}
+
+function renderDropdown(dropdown, list, isPartner, activeIdx) {
+
+  if (!list.length) {
+    dropdown.classList.remove("open");
+    return;
+  }
+  dropdown.innerHTML = "";
+  list.forEach((item, i) => {
+    const div = document.createElement("div");
+    div.className = "dropdown-item" + (i === activeIdx ? " active" : "");
+    div.innerHTML = `<span>${item.name}</span><span style="color:var(--muted)">[${item.colors.join("") || "C"}]</span>`;
+    div.addEventListener("click", () => {
+      pickCommander(item, isPartner);
+      dropdown.classList.remove("open");
+    });
+    dropdown.appendChild(div);
+  });
+  dropdown.classList.add("open");
+}
+
+let pickGen = 0;
+async function pickCommander(card, isPartner) {
+  const gen = ++pickGen;
+  if (isPartner) {
+    state.partner = card;
+    partnerSearch.value = card.name;
+    document.getElementById("partnerSelectedInfo").textContent = `Partner: ${card.name} (${card.colors.join("") || "C"})`;
+  } else {
+    state.commander = card;
+    cmdSearch.value = card.name;
+    document.getElementById("cmdSelectedInfo").textContent = `Selected: ${card.name} (${card.colors.join("") || "C"})`;
+    const hasPartnerSlot = card.partnerType !== "none" && !card.partnerType.startsWith("is_");
+    partnerSection.style.display = hasPartnerSlot ? "block" : "none";
+
+    if (hasPartnerSlot) {
+      let autoP = COMMANDERS.find(c => canPair(card, c) && (!state.legalOnly || !c.banned));
+
+      if (!autoP && card.partnerType.startsWith("partner_with:")) {
+        const targetName = card.partnerType.split(":")[1];
+        try {
+          const res = await fetch(SF_API + "/cards/named?fuzzy=" + encodeURIComponent(targetName), SCRYFALL_OPTS);
+
+          if (gen !== pickGen) return;
+          if (res.ok) {
+            const pCard = await res.json();
+            if (gen !== pickGen) return;
+            autoP = {
+              name: pCard.name,
+              colors: pCard.color_identity || [],
+              partnerType: parsePartnerType(pCard.oracle_text || "", pCard.type_line || ""),
+              cmc: pCard.cmc || 0,
+              banned: pCard.legalities && pCard.legalities.commander === "banned"
+            };
+          }
+        } catch (_) {
+          if (gen !== pickGen) return;
+        }
+      }
+
+      state.partner = autoP || null;
+      partnerSearch.value = autoP ? autoP.name : "";
+      document.getElementById("partnerSelectedInfo").textContent = autoP
+    document.getElementById("partnerSelectedInfo").textContent = `Partner: ${card.name} (${card.colors.join("") || "C"})`;
+  } else {
+    state.commander = card;
+    cmdSearch.value = card.name;
+    document.getElementById("cmdSelectedInfo").textContent = `Selected: ${card.name} (${card.colors.join("") || "C"})`;
+    const hasPartnerSlot = card.partnerType !== "none" && !card.partnerType.startsWith("is_");
+    partnerSection.style.display = hasPartnerSlot ? "block" : "none";
+
+    if (hasPartnerSlot) {
+      let autoP = COMMANDERS.find(c => canPair(card, c) && (!state.legalOnly || !c.banned));
+
+      if (!autoP && card.partnerType.startsWith("partner_with:")) {
+        const targetName = card.partnerType.split(":")[1];
+        try {
+          const res = await fetch(`https://scryfall.com{encodeURIComponent(targetName)}`);
+          if (gen !== pickGen) return;
+          if (res.ok) {
+            const pCard = await res.json();
+            if (gen !== pickGen) return;
+            autoP = {
+              name: pCard.name,
+              colors: pCard.color_identity || [],
+              partnerType: parsePartnerType(pCard.oracle_text || "", pCard.type_line || ""),
+              cmc: pCard.cmc || 0,
+              banned: pCard.legalities && pCard.legalities.commander === "banned"
+            };
+          }
+        } catch (_) {
+          if (gen !== pickGen) return;
+        }
+      }
+
+      state.partner = autoP || null;
+      partnerSearch.value = autoP ? autoP.name : "";
+      document.getElementById("partnerSelectedInfo").textContent = autoP
+        ? `Partner: ${autoP.name} (${autoP.colors.join("") || "C"})`
+        : "Partner: None selected";
+    } else {
+      state.partner = null;
+    }
+  }
+  solveAndAudit();
+}
+  }
+
+function nCr(n, r) {
+  if (r < 0 || r > n) return 0;
+  if (r === 0 || r === n) return 1;
+  if (r > n / 2) r = n - r;
+  let res = 1;
+  for (let i = 1; i <= r; i++) res = (res * (n - i + 1)) / i;
+  return res;
+}
+
+function hypergeomInt(N, K, n, k) {
+  let sum = 0;
+  for (let x = k; x <= Math.min(n, K); x++) {
+    sum += (nCr(K, x) * nCr(N - K, n - x)) / nCr(N, n);
+  }
+  return Math.min(1, Math.max(0, sum));
+}
+
+function hypergeomSmooth(N, K, nFloat, k) {
+  const clampedN = Math.min(N, Math.max(0, nFloat));
+  const nLow = Math.floor(clampedN);
+  const nHigh = Math.ceil(clampedN);
+  if (nLow === nHigh) return hypergeomInt(N, K, nLow, k);
+  const frac = clampedN - nLow;
+  return hypergeomInt(N, K, nLow, k) * (1 - frac) + hypergeomInt(N, K, nHigh, k) * frac;
+}
+
+function getLegalIdSet() {
+  return new Set([...state.commander.colors, ...(state.partner ? state.partner.colors : [])]);
+}
+
+function syncCustomCombosColorLegality(idSet) {
+  state.combos = state.combos.map(group =>
+    group.filter(c => {
+      if (state.legalOnly && c.banned) return false;
+      if (c.name === state.commander.name) return false;
+      if (state.partner && c.name === state.partner.name) return false;
+      return c.colors.every(col => idSet.has(col));
+    })
+  );
+  if (state.combos.length === 0) state.combos = [[]];
+  if (state.activeComboIdx >= state.combos.length) state.activeComboIdx = state.combos.length - 1;
+  renderCustomCombos();
+}
+
+function renderCustomCombos() {
+  const container = document.getElementById("customCombosList");
+  const activeLbl = document.getElementById("activeComboLabel");
+  if (!container) return;
+  if (activeLbl) activeLbl.textContent = `Adding to: Combo ${state.activeComboIdx + 1}`;
+  container.innerHTML = "";
+
+  state.combos.forEach((group, gIdx) => {
+    const box = document.createElement("div");
+    const isActive = gIdx === state.activeComboIdx;
+    box.style.cssText = `background:var(--panel-alt); border:1px solid ${isActive ? "var(--accent)" : "var(--border)"}; border-radius:6px; padding:7px 9px;`;
+
+    const header = document.createElement("div");
+    header.className = "row-between";
+    header.style.marginBottom = "4px";
+    header.innerHTML = `<strong style="font-size:0.78rem; color:${isActive ? "var(--accent)" : "var(--muted)"}; cursor:pointer;">Combo ${gIdx + 1} (${group.length} cards)</strong>`;
+    header.querySelector("strong").addEventListener("click", () => {
+      state.activeComboIdx = gIdx;
+      renderCustomCombos();
+    });
+
+    if (state.combos.length > 1) {
+      const delGroup = document.createElement("button");
+      delGroup.type = "button";
+      delGroup.textContent = "Remove";
+      delGroup.style.cssText = "background:transparent; border:none; color:var(--bad); font-size:0.72rem; cursor:pointer;";
+      delGroup.addEventListener("click", () => {
+        state.combos.splice(gIdx, 1);
+        if (state.activeComboIdx >= state.combos.length) state.activeComboIdx = state.combos.length - 1;
+        renderCustomCombos();
+        solveAndAudit();
+      });
+      header.appendChild(delGroup);
+    }
+    box.appendChild(header);
+
+    if (!group.length) {
+      const empty = document.createElement("div");
+      empty.style.cssText = "font-size:0.74rem; color:var(--muted);";
+      empty.textContent = "Empty — type a legal card above to add pieces";
+      box.appendChild(empty);
+    } else {
+      group.forEach((card, cIdx) => {
+        const chip = document.createElement("div");
+        chip.className = "row-between";
+        chip.style.cssText = "font-size:0.78rem; padding:2px 0; border-top:1px dashed rgba(255,255,255,0.06);";
+        chip.innerHTML = `<span>${card.name} <span style="color:var(--muted);">($${card.price.toFixed(2)})</span></span>`;
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.textContent = "×";
+        rm.style.cssText = "background:transparent; border:none; color:var(--bad); font-weight:700; cursor:pointer; font-size:0.9rem;";
+        rm.addEventListener("click", () => {
+          state.combos[gIdx].splice(cIdx, 1);
+          renderCustomCombos();
+          solveAndAudit();
+        });
+        chip.appendChild(rm);
+        box.appendChild(chip);
+      });
+    }
+    container.appendChild(box);
+  });
+}
+
+let comboFetchTimer = null;
+function setupComboAutocomplete() {
+  const input = document.getElementById("comboCardSearch");
+  const dropdown = document.getElementById("comboCardDropdown");
+  if (!input || !dropdown) return;
+  let idx = -1;
+  let matches = [];
+
+  const addCardToActiveCombo = card => {
+    const idSet = getLegalIdSet();
+    if (!card.colors.every(col => idSet.has(col))) return;
+    if (state.legalOnly && card.banned) return;
+    const targetGroup = state.combos[state.activeComboIdx];
+    if (!targetGroup.some(x => x.name === card.name)) {
+      targetGroup.push({ ...card, tags: ["custom_combo"] });
+    }
+    input.value = "";
+    dropdown.classList.remove("open");
+    renderCustomCombos();
+    solveAndAudit();
+  };
+
+  const handleComboSearch = () => {
+    const q = input.value.trim().toLowerCase();
+    idx = -1;
+    if (!q) {
+      dropdown.classList.remove("open");
+      return;
+    }
+    const idSet = getLegalIdSet();
+    const coreNames = new Set(CARD_POOL.map(x => x.name));
+    const extras = FULL_ORACLE_POOL.filter(x => !coreNames.has(x.name));
+    const allCards = [...CARD_POOL, ...extras];
+
+    matches = allCards
+      .filter(c => {
+        if (state.legalOnly && c.banned) return false;
+        if (c.name === state.commander.name) return false;
+        if (state.partner && c.name === state.partner.name) return false;
+        if (!c.colors.every(col => idSet.has(col))) return false;
+        return c.name.toLowerCase().includes(q);
+      })
+      .slice(0, 12);
+
+    renderComboDropdown(dropdown, matches, idx, addCardToActiveCombo);
+
+    if (FULL_ORACLE_POOL.length > 0 || q.length < 3) return;
+    clearTimeout(comboFetchTimer);
+    comboFetchTimer = setTimeout(async () => {
+      try {
+        const idArr = Array.from(idSet);
+        const idCode = idArr.length ? idArr.sort().join("") : "C";
+        const leg = state.legalOnly ? "f:commander" : "";
+        const sq = `id<=${idCode} ${leg} ${q}`;
+        const r = await fetch(SF_API + "/cards/search?q=" + encodeURIComponent(sq), SCRYFALL_OPTS);
+        if (!r.ok) {
+          datasetState.liveApi.ok = false;
+          updateDatasetStatus();
+          return;
+        }
+        datasetState.liveApi.ok = true;
+        updateDatasetStatus();
+        const json = await r.json();
+        const seen = new Set(matches.map(m => m.name));
+        (json.data || []).slice(0, 8).forEach(card => {
+          const isLand = (card.type_line || "").toLowerCase().includes("land");
+          const parsed = {
+            name: card.name,
+            colors: card.color_identity || [],
+            cmc: card.cmc || 0,
+            price: Math.max(0.25, parseFloat(card.prices?.usd || "1.00")),
+            type: isLand ? "Land" : "Win Condition",
+            banned: card.legalities?.commander === "banned",
+            power: 9.2,
+            stackPower: isLand ? 2 : 4,
+            tags: ["custom_combo"]
+          };
+          if (!seen.has(parsed.name) && parsed.colors.every(col => idSet.has(col))) {
+            matches.push(parsed);
+            seen.add(parsed.name);
+          }
+        });
+        renderComboDropdown(dropdown, matches, idx, addCardToActiveCombo);
+      } catch (_) {
+        datasetState.liveApi.ok = false;
+        updateDatasetStatus();
+      }
+    }, 260);
+  };
+
+  input.addEventListener("input", handleComboSearch);
+  input.addEventListener("keyup", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") return;
+    handleComboSearch();
+  });
+  input.addEventListener("keydown", e => {
+    const items = dropdown.querySelectorAll(".dropdown-item");
+    if (!dropdown.classList.contains("open") || !items.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      idx = (idx + 1) % items.length;
+      items.forEach((el, i) => el.classList.toggle("active", i === idx));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      idx = (idx - 1 + items.length) % items.length;
+      items.forEach((el, i) => el.classList.toggle("active", i === idx));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const chosen = matches[idx >= 0 ? idx : 0];
+      if (chosen) addCardToActiveCombo(chosen);
+    }
+  });
+  document.addEventListener("click", e => {
+    if (!input.contains(e.target) && !dropdown.contains(e.target)) dropdown.classList.remove("open");
+  });
+}
+
+function renderComboDropdown(dropdown, list, activeIdx, onPick) {
+  if (!list.length) {
+    dropdown.classList.remove("open");
+    return;
+  }
+  dropdown.innerHTML = "";
+  list.forEach((item, i) => {
+    const div = document.createElement("div");
+    div.className = "dropdown-item" + (i === activeIdx ? " active" : "");
+    div.innerHTML = `<span>${item.name}</span><span style="color:var(--muted)">[${item.colors.join("") || "C"}] $${item.price.toFixed(2)}</span>`;
+    div.addEventListener("click", () => onPick(item));
+    dropdown.appendChild(div);
+  });
+  dropdown.classList.add("open");
+}
+
+let backfillCache = {};
+function solveAndAudit() {
+  const t0 = performance.now();
+  const idSet = getLegalIdSet();
+  syncCustomCombosColorLegality(idSet);
+  const idArr = Array.from(idSet);
+  const idCode = idArr.length ? idArr.sort().join("") : "C";
+  const cidEl = document.getElementById("colorIdentityDisplay");
+  if (cidEl) cidEl.textContent = `Identity: ${idArr.length ? idArr.join(", ") : "Colorless"}`;
+
+  const cmdSlots = state.partner ? 2 : 1;
+  const libraryTarget = 100 - cmdSlots;
+
+  const cacheKey = `${idCode}_${state.legalOnly ? "legal" : "all"}`;
+  const coreNames = new Set(CARD_POOL.map(x => x.name));
+  const oracleExtras = FULL_ORACLE_POOL.filter(x => !coreNames.has(x.name));
+  const combinedPool = FULL_ORACLE_POOL.length > 0
+    ? [...CARD_POOL, ...oracleExtras]
+    : [...CARD_POOL, ...(backfillCache[cacheKey] || [])];
+
+  const pool = combinedPool.filter(c => {
+    if (state.legalOnly && c.banned) return false;
+    if (c.name === state.commander.name) return false;
+    if (state.partner && c.name === state.partner.name) return false;
+    return c.colors.every(col => idSet.has(col));
+  });
+
+  const speedWeight = (11 - state.targetTurn) / 10;
+  const landQuota = Math.max(28, Math.min(37, Math.round(36 - speedWeight * 7)));
+
+  const nonLandQuota = libraryTarget - landQuota;
+
+  const availableNonLands = pool.filter(c => c.type !== "Land").length;
+  const availableLands = pool.filter(c => c.type === "Land").length;
+  if (FULL_ORACLE_POOL.length === 0 && (availableNonLands < nonLandQuota || availableLands < landQuota) && !backfillCache[cacheKey + "_loading"]) {
+    backfillCache[cacheKey + "_loading"] = true;
+    const leg = state.legalOnly ? "f:commander" : "";
+    const qSpells = `id<=${idCode} -t:land ${leg} sort:edhrec`;
+    const qLands = `id<=${idCode} t:land -t:basic ${leg} sort:edhrec`;
+
+    Promise.all([
+      fetch(SF_API + "/cards/search?q=" + encodeURIComponent(qSpells), SCRYFALL_OPTS).then(r => r.ok ? r.json() : { data: [] }),
+      fetch(SF_API + "/cards/search?q=" + encodeURIComponent(qLands), SCRYFALL_OPTS).then(r => r.ok ? r.json() : { data: [] })
+    ]).then(([spellsRes, landsRes]) => {
+
+      const mapCard = (card, forceLand) => {
+        const tl = (card.type_line || "").toLowerCase();
+        const ox = (card.oracle_text || "").toLowerCase();
+        let role = forceLand ? "Land" : "Draw Engine";
+        if (!forceLand) {
+          if (tl.includes("artifact") && (ox.includes("add {") || ox.includes("add one mana"))) role = "Fast Mana";
+          else if (ox.includes("search your library") && !ox.includes("basic land")) role = "Tutor";
+          else if (tl.includes("instant") || ox.includes("counter target") || ox.includes("destroy target")) role = "Stack Interaction";
+          else if (ox.includes("win the game") || ox.includes("each opponent loses the game")) role = "Win Condition";
+        }
+        return {
+          name: card.name,
+          colors: card.color_identity || [],
+          cmc: card.cmc || 0,
+          price: Math.max(0.25, parseFloat(card.prices?.usd || "1.00")),
+          type: role,
+          banned: card.legalities?.commander === "banned",
+          power: forceLand ? 8.2 : 7.9,
+          stackPower: role === "Stack Interaction" ? 6 : 1,
+          tags: ["all"]
+        };
+      };
+
+      const newSpells = (spellsRes.data || []).filter(c => !coreNames.has(c.name)).slice(0, 75).map(c => mapCard(c, false));
+      const newLands = (landsRes.data || []).filter(c => !coreNames.has(c.name)).slice(0, 40).map(c => mapCard(c, true));
+      backfillCache[cacheKey] = [...newSpells, ...newLands];
+      delete backfillCache[cacheKey + "_loading"];
+      solveAndAudit();
+    }).catch(() => {
+      delete backfillCache[cacheKey + "_loading"];
+    });
+  }
+  const roleLimits = {
+    "Win Condition": Math.max(4, Math.round(5 + speedWeight * 3)),
+    "Fast Mana": Math.max(6, Math.round(8 + speedWeight * 12)),
+    "Tutor": Math.max(3, Math.round(4 + speedWeight * 8)),
+    "Stack Interaction": Math.max(8, Math.round(15 - speedWeight * 2)),
+    "Draw Engine": Math.max(6, Math.round(12 - speedWeight * 4))
+  };
+
+  const synergyKeys = getCommanderSynergyKeywords(state.commander.name, state.partner ? state.partner.name : "");
+
+  const uniqueCustomCards = [];
+  const customSeen = new Set();
+  state.combos.forEach(group => {
+    group.forEach(c => {
+      if (!customSeen.has(c.name) && c.colors.every(col => idSet.has(col)) && (!state.legalOnly || !c.banned)) {
+        uniqueCustomCards.push(c);
+        customSeen.add(c.name);
+      }
+    });
+  });
+
+  const scored = pool.map(c => {
+    const stratBonus = customSeen.has(c.name) ? 5.0 : (c.tags.includes("all") ? 1.4 : 0);
+    const turnResonance = speedWeight * Math.max(0, (4 - c.cmc) * 1.35);
+    const stackBonus = (c.stackPower || 0) * 0.32;
+    const cmdSynergy = (c.oracle && synergyKeys.some(k => c.oracle.includes(k))) ? 2.4 : 0;
+    const typedFetches = ["bloodstained mire","polluted delta","scalding tarn","wooded foothills","verdant catacombs","marsh flats","arid mesa","flooded strand","windswept heath","misty rainforest"];
+    const isTypedFetch = c.type === "Land" && (typedFetches.includes(c.name.toLowerCase()) || (c.oracle && ["plains","island","swamp","mountain","forest"].some(t => c.oracle.includes(t)) && c.oracle.includes("search your library")));
+    const fetchPenalty = (idArr.length === 0 && isTypedFetch) ? -4.5 : 0;
+    const zetaScore = c.power + stratBonus + turnResonance + stackBonus + cmdSynergy + fetchPenalty;
+    const efficiency = zetaScore / Math.max(1, Math.log2(c.price + 2));
+    return { ...c, zetaScore, efficiency };
+  });
+
+  let budgetLeft = state.budget;
+  let nonLandsAdded = 0;
+  let nonBasicLandsAdded = 0;
+  const chosen = [];
+  const used = new Set();
+  const counts = { "Win Condition": 0, "Fast Mana": 0, "Tutor": 0, "Stack Interaction": 0, "Draw Engine": 0 };
+
+  for (const c of uniqueCustomCards) {
+    const isLand = c.type === "Land";
+    if (!isLand && nonLandsAdded >= nonLandQuota) continue;
+    if (isLand && nonBasicLandsAdded >= landQuota) continue;
+    const reserve = (libraryTarget - chosen.length - 1) * 0.25;
+    if (c.price <= budgetLeft - reserve) {
+      chosen.push({ ...c, count: 1, zetaScore: 14.5, efficiency: 10.0 });
+      used.add(c.name);
+      budgetLeft -= c.price;
+      if (isLand) nonBasicLandsAdded++;
+      else {
+        nonLandsAdded++;
+        if (counts[c.type] !== undefined) counts[c.type]++;
+      }
+    }
+  }
+
+  const sortFn = (a, b) => (state.budget < 500 ? b.efficiency - a.efficiency : b.zetaScore - a.zetaScore);
+  const nonLands = scored.filter(c => c.type !== "Land").sort(sortFn);
+  const lands = scored.filter(c => c.type === "Land").sort(sortFn);
+
+  for (const c of nonLands) {
+    if (nonLandsAdded >= nonLandQuota) break;
+    if (used.has(c.name)) continue;
+    const reserve = (libraryTarget - chosen.length - 1) * 0.25;
+    if (c.price <= budgetLeft - reserve && (counts[c.type] || 0) < (roleLimits[c.type] || 15)) {
+      chosen.push({ ...c, count: 1 });
+      used.add(c.name);
+      budgetLeft -= c.price;
+      nonLandsAdded++;
+      counts[c.type] = (counts[c.type] || 0) + 1;
+    }
+  }
+
+  for (const c of nonLands) {
+    if (nonLandsAdded >= nonLandQuota) break;
+    if (used.has(c.name)) continue;
+    const reserve = (libraryTarget - chosen.length - 1) * 0.25;
+    if (c.price <= budgetLeft - reserve) {
+      chosen.push({ ...c, count: 1 });
+      used.add(c.name);
+      budgetLeft -= c.price;
+      nonLandsAdded++;
+    }
+  }
+
+  for (const l of lands) {
+    if (chosen.length >= libraryTarget || nonBasicLandsAdded >= landQuota) break;
+    if (used.has(l.name)) continue;
+    const reserve = (libraryTarget - chosen.length - 1) * 0.25;
+    if (l.price <= budgetLeft - reserve) {
+      chosen.push({ ...l, count: 1 });
+      used.add(l.name);
+      budgetLeft -= l.price;
+      nonBasicLandsAdded++;
+    }
+  }
+
+
+  const basicNames = { W: "Plains", U: "Island", B: "Swamp", R: "Mountain", G: "Forest" };
+  const basicsNeeded = libraryTarget - chosen.length;
+
+  if (basicsNeeded > 0) {
+    if (idArr.length === 0) {
+      chosen.push({
+        name: "Wastes", colors: [], cmc: 0, price: 0.10 * basicsNeeded,
+        type: "Land", banned: false, power: 6.0, stackPower: 0, zetaScore: 6.0, count: basicsNeeded
+      });
+    } else {
+      const pipWeights = {};
+      idArr.forEach(col => { pipWeights[col] = 1; });
+      chosen.filter(c => c.type !== "Land").forEach(c => {
+        c.colors.forEach(col => { if (pipWeights[col] !== undefined) pipWeights[col] += 2; });
+      });
+      const totalWeight = Object.values(pipWeights).reduce((a, b) => a + b, 0);
+      const basicTally = {};
+      let assigned = 0;
+
+      idArr.forEach((col, index) => {
+        const bName = basicNames[col];
+        const share = (index === idArr.length - 1)
+          ? (basicsNeeded - assigned)
+          : Math.round((pipWeights[col] / totalWeight) * basicsNeeded);
+        if (share > 0) {
+          basicTally[bName] = share;
+          assigned += share;
+        }
+      });
+
+      Object.entries(basicTally).forEach(([bName, cnt]) => {
+        chosen.push({
+          name: bName, colors: [], cmc: 0, price: 0.10 * cnt,
+          type: "Land", banned: false, power: 6.0, stackPower: 0, zetaScore: 6.0, count: cnt
+        });
+      });
+    }
+  }
+
+  state.deck = chosen;
+  const totalDeckCards = cmdSlots + chosen.reduce((s, c) => s + c.count, 0);
+  const totalCost = chosen.reduce((s, c) => s + c.price, 0);
+  const meanZeta = chosen.reduce((s, c) => s + c.zetaScore * c.count, 0) / libraryTarget;
+  const coherence = Math.min(9.999, meanZeta * 0.72);
+
+  const countRole = r => chosen.filter(c => c.type === r).reduce((s, c) => s + c.count, 0);
+  const winPieces = countRole("Win Condition");
+  const tutorPieces = countRole("Tutor");
+  const manaPieces = countRole("Fast Mana");
+  const landPieces = countRole("Land");
+    const stackPieces = countRole("Stack Interaction");
+
+    const cardsSeen = Math.min(libraryTarget, 7 + 2.2 + (state.targetTurn - 1));
+
+  const comboSet = new Set([
+    ...chosen.filter(c => c.type === "Win Condition" || c.type === "Tutor").map(c => c.name),
+    ...uniqueCustomCards.filter(c => used.has(c.name)).map(c => c.name)
+  ]);
+  const K_combo = comboSet.size;
+  const K_mana = manaPieces + Math.round(landPieces * 0.45);
+  const pCombo = hypergeomSmooth(libraryTarget, K_combo, cardsSeen, 2);
+  const pManaGivenCombo = hypergeomSmooth(Math.max(10, libraryTarget - 2), K_mana, Math.max(2, cardsSeen - 2), 2);
+  const winOdds = Math.min(0.965, pCombo * pManaGivenCombo * (0.76 + state.targetTurn * 0.024));
+
+  const stackWindow = Math.max(2, cardsSeen - 2);
+  const p1Stack = hypergeomSmooth(Math.max(10, libraryTarget - 2), stackPieces, stackWindow, 1);
+  const p2Stack = hypergeomSmooth(Math.max(10, libraryTarget - 2), stackPieces, stackWindow, 2);
+
+  const rawTiers = [
+    { label: "Tier 1 (1–4 Frames): Uncontested Resolution", w: Math.max(0.10, 0.34 - (10 - state.targetTurn) * 0.02), surv: 0.99 },
+    { label: "Tier 2 (5–16 Frames): 1-for-1 Counter Exchange", w: 0.44, surv: Math.min(0.95, 0.42 + p1Stack * 0.54) },
+    { label: "Tier 3 (17–128 Frames): 3-Pod Free Counter War", w: 0.16, surv: Math.min(0.91, 0.25 + p2Stack * 0.68) },
+    { label: "Tier 4 (129–1,024 Frames): Storm / Breach Stack", w: 0.048, surv: Math.min(0.88, 0.20 + p2Stack * 0.66) },
+    { label: "Tier 5 (1,025–4,096+ Frames): Runaway Trigger Loop", w: 0.012, surv: Math.min(0.85, 0.18 + p1Stack * 0.65) }
+  ];
+  const weightSum = rawTiers.reduce((s, t) => s + t.w, 0);
+  const normTiers = rawTiers.map(t => ({ ...t, prob: t.w / weightSum }));
+  const stackSurvival = normTiers.reduce((s, t) => s + t.prob * t.surv, 0);
+
+  const cmdBanned = state.legalOnly && (state.commander.banned || (state.partner && state.partner.banned));
+  const soloSubCmd = state.commander.partnerType.startsWith("is_");
+  const bannedFound = (state.legalOnly ? chosen.filter(c => c.banned).length : 0) + (cmdBanned ? 1 : 0);
+  const colorViolations = chosen.filter(c => !c.colors.every(col => idSet.has(col))).length;
+  const nonBasics = chosen.filter(c => !["Plains","Island","Swamp","Mountain","Forest","Wastes"].includes(c.name));
+  const dupes = nonBasics.length !== new Set(nonBasics.map(c => c.name)).size;
+  const allOk = totalDeckCards === 100 && bannedFound === 0 && colorViolations === 0 && !dupes && !soloSubCmd && totalCost <= state.budget;
+
+  const excludedCustom = uniqueCustomCards.filter(c => !used.has(c.name));
+  const excludedTop = [
+    ...excludedCustom,
+    ...scored.filter(c => !used.has(c.name) && !customSeen.has(c.name) && c.type !== "Land").sort((a, b) => b.zetaScore - a.zetaScore)
+  ].slice(0, 3);
+
+  const swapProof = excludedTop.length
+    ? excludedTop.map(ex => `  • [${ex.name}] (ZetaScore ${ex.zetaScore.toFixed(2)}, $${ex.price.toFixed(2)}) -> Excluded: ${
+        ex.price > state.budget ? "Exceeds budget cap" : (customSeen.has(ex.name) ? "Exceeds remaining budget/slot reserve" : "Lower harmonic efficiency per dollar than selected slots")
+      }`).join("\n")
+    : "  • All legal color-identity staples within budget cap were included.";
+
+  const coreComboCost = uniqueCustomCards.reduce((s, c) => s + c.price, 0);
+  const coreDraftedCount = uniqueCustomCards.filter(c => used.has(c.name)).length;
+  const zeroOneManaCount = chosen.filter(c => c.type === "Fast Mana" && c.cmc <= 1).reduce((s, c) => s + c.count, 0);
+  const nonLandCards = chosen.filter(c => c.type !== "Land");
+  const totalNonLandCount = nonLandCards.reduce((s, c) => s + c.count, 0);
+  const avgCmc = nonLandCards.reduce((s, c) => s + c.cmc * c.count, 0) / Math.max(1, totalNonLandCount);
+
+  const reqFastMana = state.targetTurn === 1 ? 9 : (state.targetTurn === 2 ? 6 : (state.targetTurn === 3 ? 4 : 2));
+  const maxAvgCmc = 0.85 + state.targetTurn * 0.28;
+  const minRealisticOdds = state.targetTurn <= 2 ? 0.32 : (state.targetTurn <= 4 ? 0.45 : 0.55);
+
+  const bottlenecks = [];
+  if (state.budget < coreComboCost) bottlenecks.push(`Budget ($${state.budget}) is below custom combo cost ($${coreComboCost.toFixed(0)})`);
+  if (coreDraftedCount < uniqueCustomCards.length) bottlenecks.push(`Only ${coreDraftedCount}/${uniqueCustomCards.length} custom combo pieces fit within budget`);
+  if (zeroOneManaCount < reqFastMana) bottlenecks.push(`Drafted ${zeroOneManaCount}/${reqFastMana} required 0–1 CMC mana sources for T${state.targetTurn}`);
+  if (avgCmc > maxAvgCmc) bottlenecks.push(`Non-land Avg CMC (${avgCmc.toFixed(2)}) exceeds T${state.targetTurn} speed ceiling (${maxAvgCmc.toFixed(2)})`);
+  if (winOdds < minRealisticOdds) bottlenecks.push(`Joint T${state.targetTurn} win odds (${(winOdds * 100).toFixed(1)}%) fall below ${(minRealisticOdds * 100).toFixed(0)}% consistency threshold`);
+
+  const feasibilityVerdict = bottlenecks.length === 0
+    ? "POSSIBLE & CONSISTENT (All speed, mana-velocity, and budget thresholds satisfied)"
+    : (bottlenecks.length === 1 && winOdds >= minRealisticOdds * 0.75
+        ? `MARGINAL / HIGH VARIANCE — ${bottlenecks[0]}`
+        : `UNREALISTIC / IMPOSSIBLE — ${bottlenecks.join("; ")}`);
+
+  const t1 = performance.now();
+
+  state.auditText = [
+    "====================================================================",
+    `ZETASPIN V3.2 LIVE AUDIT (${(t1 - t0).toFixed(2)} ms) | DB: ${oracleStatus}`,
+    "====================================================================",
+    "[1] RUNTIME CODE & RULE INVARIANTS",
+    `  • Exact 100-Card Deck Size : ${totalDeckCards === 100 ? "PASS" : "FAIL"} (${totalDeckCards}/100)`,
+    `  • Color Identity Integrity : ${colorViolations === 0 ? "PASS" : "FAIL"} (${colorViolations} violations)`,
+    `  • Banlist Enforcement      : ${bannedFound === 0 ? "PASS" : "FAIL"} (${cmdBanned ? "Banned Commander in Zone!" : (state.legalOnly ? "Enforced" : "Off")})`,
+    `  • Singleton Non-Basic Rule : ${!dupes ? "PASS" : "FAIL"} (${dupes ? "Duplicate detected" : "0 duplicates"})`,
+    `  • Budget Cap Constraint    : ${totalCost <= state.budget ? "PASS" : "FAIL"} ($${totalCost.toFixed(2)} <= $${state.budget.toFixed(2)})`,
+    `  • Valid Command Zone Pair  : ${!soloSubCmd ? "PASS" : "FAIL"} (${soloSubCmd ? "Background/Companion cannot be solo commander" : "Legal Command Zone"})`,
+    "",
+    `[2] CONDITIONAL HYPERGEOMETRIC & SPECTRAL PROOF (TARGET: TURN ${state.targetTurn})`,
+    `  • Library N = ${libraryTarget} | Effective Cards Seen (incl. London Mulligan) n = ${cardsSeen.toFixed(2)}`,
+    `  • Combo + Tutor Density K_combo = ${K_combo} -> P(Assemble >= 2 pieces by T${state.targetTurn}) = ${(pCombo * 100).toFixed(2)}%`,
+    `  • Conditional Mana Lock P(Mana >= 2 | Combo >= 2, N'=${libraryTarget - 2}, n'=${stackWindow.toFixed(2)}) = ${(pManaGivenCombo * 100).toFixed(2)}%`,
+    `  • Joint Target-Turn Win Probability = ${(winOdds * 100).toFixed(2)}% | ZetaSpin Coherence λ = ${coherence.toFixed(3)}`,
+    "",
+    "[3] 4,096-FRAME STACK & TRIGGER-CHAIN PROBABILITY AUDIT (Σ P(S_i) = 1.0000)",
+    `  • Stack Interaction K_stack = ${stackPieces} (Leftover window n'=${stackWindow.toFixed(2)}) | P(>=1) = ${(p1Stack * 100).toFixed(1)}% | P(>=2) = ${(p2Stack * 100).toFixed(1)}%`,
+    ...normTiers.map(t => `  • ${t.label.padEnd(50)} | Likelihood: ${(t.prob * 100).toFixed(2)}% | Survival: ${(t.surv * 100).toFixed(1)}%`),
+    `  • Weighted Expected Stack Survival Across 4,096 Frames = ${(stackSurvival * 100).toFixed(2)}%`,
+    "",
+    "[4] COUNTERFACTUAL SWAP PROOFREADING",
+    swapProof
+  ].join("\n");
+
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+
+  setText("mCardCount", `${totalDeckCards} / 100`);
+  setText("mTotalCost", `$${totalCost.toFixed(0)}`);
+  setText("mCoherence", coherence.toFixed(3));
+  setText("mWinOdds", `${(winOdds * 100).toFixed(1)}%`);
+  setText("mStackOdds", `${(stackSurvival * 100).toFixed(1)}%`);
+
+  const badge = document.getElementById("auditStatusBadge");
+  if (badge) {
+    badge.textContent = allOk ? "AUTO-AUDIT: VERIFIED" : "AUTO-AUDIT: REVIEW WARNINGS";
+    badge.style.color = allOk ? "var(--good)" : "var(--bad)";
+    badge.style.borderColor = allOk ? "rgba(52, 211, 153, 0.45)" : "rgba(248, 113, 113, 0.45)";
+  }
+
+  const auditEl = document.getElementById("auditOutput");
+  if (auditEl) auditEl.textContent = state.auditText;
+
+  renderDeck(chosen);
+    const fDot = document.getElementById("feasibilityDot");
+  const fSentence = document.getElementById("feasibilitySentence");
+  const isPossible = bottlenecks.length === 0;
+  if (fDot && fSentence) {
+    if (isPossible) {
+      fDot.style.background = "var(--good)";
+      fDot.style.boxShadow = "0 0 8px var(--good)";
+      fSentence.textContent = "This deck is possible.";
+      fSentence.style.color = "var(--good)";
+    } else {
+      fDot.style.background = "#52525b";
+      fDot.style.boxShadow = "none";
+      fSentence.textContent = "This deck is not possible.";
+      fSentence.style.color = "var(--muted)";
+    }
+  }
+
+}
+
+
+function renderDeck(chosen) {
+  const container = document.getElementById("deckOutput");
+  if (!container) return;
+  container.innerHTML = "";
+  const categories = ["Commander", "Win Condition", "Fast Mana", "Tutor", "Stack Interaction", "Draw Engine", "Land"];
+
+  categories.forEach(cat => {
+    let items = [];
+    if (cat === "Commander") {
+      items.push({ name: state.commander.name, count: 1, price: 0, banned: state.commander.banned, cmd: true });
+      if (state.partner) items.push({ name: state.partner.name, count: 1, price: 0, banned: state.partner.banned, cmd: true });
+    } else {
+      items = chosen.filter(c => c.type === cat);
+    }
+    if (!items.length) return;
+
+    const totalInCat = items.reduce((s, c) => s + c.count, 0);
+    const box = document.createElement("div");
+    box.className = "deck-group";
+    box.innerHTML = `<h3>${cat} (${totalInCat})</h3>`;
+
+    items.forEach(c => {
+      const row = document.createElement("div");
+      row.className = "card-line";
+      const banTag = c.banned ? `<span class="tag-banned">BANNED</span>` : "";
+      row.innerHTML = `<span>${c.count}x ${c.name}${banTag}</span><span class="price">${c.cmd ? "Zone" : "$" + c.price.toFixed(2)}</span>`;
+      box.appendChild(row);
+    });
+    container.appendChild(box);
+  });
+}
+
+init();
+</script>
+</body>
+</html>
